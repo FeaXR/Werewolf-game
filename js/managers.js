@@ -1,6 +1,6 @@
 // Role and status effect managers.
 
-// Roles are plain strings; effects are { name, duration } objects.
+// Roles are plain strings; effects are { name, duration, secret } objects.
 function setupManager(kind, form, input, listEl, durationSelect) {
   const items = () => (kind === "role" ? state.roles : state.effects);
   const nameOf = (item) => (kind === "role" ? item : item.name);
@@ -17,8 +17,9 @@ function setupManager(kind, form, input, listEl, durationSelect) {
     items().push(
       kind === "role"
         ? value
-        : { name: value, duration: durationSelect.value }
+        : { name: value, duration: durationSelect.value, secret: false }
     );
+    if (kind === "role") state.teams[value] = defaultTeam(value);
     input.value = "";
     commit();
   });
@@ -28,6 +29,24 @@ function setupManager(kind, form, input, listEl, durationSelect) {
     if (toggle) {
       const effect = items()[Number(toggle.dataset.index)];
       effect.duration = effect.duration === "turn" ? "game" : "turn";
+      commit();
+      return;
+    }
+
+    // Wolves → Village → Own side → Wolves.
+    const teamToggle = e.target.closest(".chip-team");
+    if (teamToggle) {
+      const role = items()[Number(teamToggle.dataset.index)];
+      state.teams[role] =
+        TEAMS[(TEAMS.indexOf(teamOf(role)) + 1) % TEAMS.length];
+      commit();
+      return;
+    }
+
+    const secretToggle = e.target.closest(".chip-secret");
+    if (secretToggle) {
+      const effect = items()[Number(secretToggle.dataset.index)];
+      effect.secret = !effect.secret;
       commit();
       return;
     }
@@ -46,6 +65,7 @@ function setupManager(kind, form, input, listEl, durationSelect) {
         p.effects = p.effects.filter((x) => x !== removed);
     });
     if (kind === "role") {
+      delete state.teams[removed];
       delete state.deal.counts[removed];
       if (state.deal.fill === removed) state.deal.fill = "";
     }

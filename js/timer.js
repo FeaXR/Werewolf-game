@@ -3,13 +3,15 @@
 // (not by counting ticks) so it stays accurate when the tab is in the
 // background and the browser slows down intervals.
 
-const TIMER_PRESETS = [1, 2, 3, 5]; // minutes
+const TIMER_PRESETS = [1, 2, 3, 5, 10, 15]; // minutes
+const TIMER_MAX_MINUTES = 600;
 
 const timer = {
   duration: (loadPrefs().timerMinutes || 2) * 60000,
   remaining: 0,
   endsAt: null, // set while running
   interval: null,
+  sound: loadPrefs().timerSound !== false,
 };
 timer.remaining = timer.duration;
 
@@ -40,22 +42,30 @@ function renderTimer() {
     .forEach((b) =>
       b.setAttribute("aria-pressed", Number(b.dataset.minutes) * 60000 === timer.duration)
     );
+
+  $("timerSound").textContent = timer.sound ? "Sound on" : "Sound off";
+  $("timerSound").setAttribute("aria-pressed", timer.sound);
 }
 
-function chime() {
+function chime(rounds = 3) {
   try {
     audioCtx ||= new AudioContext();
-    [0, 0.35, 0.7].forEach((offset) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const t = audioCtx.currentTime + offset;
-      osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.25, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-      osc.connect(gain).connect(audioCtx.destination);
-      osc.start(t);
-      osc.stop(t + 0.3);
-    });
+    // A phone can suspend audio during a long countdown or a locked screen.
+    audioCtx.resume();
+    for (let round = 0; round < rounds; round++) {
+      [0, 0.2, 0.4].forEach((offset) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const t = audioCtx.currentTime + round * 0.9 + offset;
+        osc.type = "square"; // carries better on phone speakers
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.4, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.18);
+      });
+    }
   } catch (err) {
     console.warn("Could not play the timer sound", err);
   }
@@ -68,7 +78,7 @@ function tick() {
     timer.endsAt = null;
     timer.remaining = 0;
     renderTimer();
-    chime();
+    if (timer.sound) chime();
     navigator.vibrate?.([200, 100, 200, 100, 400]);
     $("timerPanel").classList.add("done");
     toast("Time's up!");
@@ -111,19 +121,43 @@ $("timerPresets").replaceChildren(
   ...TIMER_PRESETS.map((minutes) =>
     el("button", {
       type: "button",
-      className: "chip toggle",
+      className: "chip toggle preset",
       textContent: `${minutes} min`,
       dataset: { minutes },
     })
   )
 );
 
+function setTimerMinutes(minutes) {
+  timer.duration = Math.round(minutes * 60000);
+  setPref("timerMinutes", minutes);
+  resetTimer();
+}
+
 $("timerPresets").addEventListener("click", (e) => {
   const button = e.target.closest("button[data-minutes]");
   if (!button) return;
-  timer.duration = Number(button.dataset.minutes) * 60000;
-  setPref("timerMinutes", Number(button.dataset.minutes));
-  resetTimer();
+  $("timerMinutes").value = "";
+  setTimerMinutes(Number(button.dataset.minutes));
+});
+
+$("timerCustom").addEventListener("submit", (e) => {
+  e.preventDefault();
+  // Phones in some languages type a decimal comma.
+  const minutes = Number($("timerMinutes").value.trim().replace(",", "."));
+  if (!(minutes > 0 && minutes <= TIMER_MAX_MINUTES)) {
+    toast(`Enter minutes up to ${TIMER_MAX_MINUTES}, like 20 or 1.5`);
+    return;
+  }
+  $("timerMinutes").blur(); // put the phone keyboard away
+  setTimerMinutes(minutes);
+});
+
+$("timerSound").addEventListener("click", () => {
+  timer.sound = !timer.sound;
+  setPref("timerSound", timer.sound);
+  if (timer.sound) chime(1); // lets you check the phone isn't muted
+  renderTimer();
 });
 
 $("timerStart").addEventListener("click", () =>
@@ -138,6 +172,9 @@ $("timerAdd").addEventListener("click", () => {
 });
 
 $("timerReset").addEventListener("click", resetTimer);
+
+if (!TIMER_PRESETS.includes(timer.duration / 60000))
+  $("timerMinutes").value = timer.duration / 60000;
 
 $("timerBtn").addEventListener("click", () => {
   const open = $("timerPanel").hidden;

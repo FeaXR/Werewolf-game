@@ -6,21 +6,109 @@ const SETUPS_KEY = "werewolf-setups";
 
 // Built in, always listed first, can't be deleted.
 const DEFAULT_SETUP = (() => {
-  const { roles, effects, deal } = normalize({ players: [] });
-  return { name: "Default", builtIn: true, roles, effects, deal };
+  const { roles, teams, effects, deal } = normalize({ players: [] });
+  return { name: "Default", builtIn: true, roles, teams, effects, deal };
 })();
+
+// Classic games, ready to load. `players` is the table size each suits;
+// the deal fills every other seat with Villagers.
+const PROTECTED = { name: "Protected", duration: "turn", secret: true };
+const LOVER = { name: "Lover", duration: "game", secret: true };
+const HEALED = { name: "Healed", duration: "turn", secret: true };
+const POISONED = { name: "Poisoned", duration: "turn", secret: true };
+
+const CLASSIC_SETUPS = [
+  {
+    name: "Starter",
+    players: "5–6",
+    roles: ["Werewolf", "Seer", "Villager"],
+    effects: [],
+    deal: { counts: { Werewolf: 1, Seer: 1 }, fill: "Villager" },
+  },
+  {
+    name: "Classic",
+    players: "7–9",
+    roles: ["Werewolf", "Seer", "Doctor", "Villager"],
+    effects: [PROTECTED],
+    deal: { counts: { Werewolf: 2, Seer: 1, Doctor: 1 }, fill: "Villager" },
+  },
+  {
+    name: "Witch and Cupid",
+    players: "8–12",
+    roles: ["Werewolf", "Seer", "Witch", "Cupid", "Hunter", "Villager"],
+    effects: [LOVER, HEALED, POISONED],
+    deal: {
+      counts: { Werewolf: 2, Seer: 1, Witch: 1, Cupid: 1, Hunter: 1 },
+      fill: "Villager",
+    },
+  },
+  {
+    name: "Classic with Hunter",
+    players: "10–14",
+    roles: ["Werewolf", "Seer", "Doctor", "Hunter", "Villager"],
+    effects: [PROTECTED],
+    deal: {
+      counts: { Werewolf: 3, Seer: 1, Doctor: 1, Hunter: 1 },
+      fill: "Villager",
+    },
+  },
+  {
+    name: "Big table",
+    players: "15–20",
+    roles: [
+      "Werewolf",
+      "Seer",
+      "Doctor",
+      "Witch",
+      "Cupid",
+      "Hunter",
+      "Tanner",
+      "Villager",
+    ],
+    // The Tanner wins alone, by getting voted out.
+    teams: { Tanner: "own" },
+    effects: [PROTECTED, LOVER, HEALED, POISONED],
+    deal: {
+      counts: {
+        Werewolf: 4,
+        Seer: 1,
+        Doctor: 1,
+        Witch: 1,
+        Cupid: 1,
+        Hunter: 1,
+        Tanner: 1,
+      },
+      fill: "Villager",
+    },
+  },
+].map(({ players, ...raw }) => ({
+  ...normalizeSetup(raw),
+  builtIn: true,
+  players,
+}));
+
+const BUILT_IN_SETUPS = [DEFAULT_SETUP, ...CLASSIC_SETUPS];
+
+function allSetups() {
+  return [...BUILT_IN_SETUPS, ...loadSetups()];
+}
+
+function isBuiltInName(name) {
+  return BUILT_IN_SETUPS.some((s) => sameText(s.name, name));
+}
 
 // Validates a setup from storage or an imported file; null if unusable.
 function normalizeSetup(raw) {
   const name = String(raw?.name ?? "").trim().slice(0, 60);
   if (!name || !Array.isArray(raw?.roles)) return null;
-  const { roles, effects, deal } = normalize({
+  const { roles, teams, effects, deal } = normalize({
     roles: raw.roles,
+    teams: raw.teams,
     effects: raw.effects,
     deal: raw.deal,
     players: [],
   });
-  return { name, roles, effects, deal };
+  return { name, roles, teams, effects, deal };
 }
 
 function loadSetups() {
@@ -41,16 +129,22 @@ function saveSetups(setups) {
   renderSetups();
 }
 
+// "7–9 players · 2 × Werewolf, Seer, Doctor, rest Villager"
 function describeSetup(setup) {
-  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  return `${plural(setup.roles.length, "role")} · ${plural(
-    setup.effects.length,
-    "effect"
-  )}`;
+  if (!setup.players)
+    return `${plural(setup.roles.length, "role")} · ${plural(
+      setup.effects.length,
+      "effect"
+    )}`;
+  const dealt = Object.entries(setup.deal.counts).map(([role, n]) =>
+    n > 1 ? `${n} × ${role}` : role
+  );
+  if (setup.deal.fill) dealt.push(`rest ${setup.deal.fill}`);
+  return `${setup.players} players · ${dealt.join(", ")}`;
 }
 
 function renderSetups() {
-  const setups = [DEFAULT_SETUP, ...loadSetups()];
+  const setups = allSetups();
   $("setupCount").textContent = setups.length;
   $("setupList").replaceChildren(
     ...setups.map((setup, index) =>
@@ -69,8 +163,7 @@ function renderSetups() {
         !setup.builtIn &&
           el("button", {
             type: "button",
-            className: "chip-remove",
-            textContent: "×",
+            className: "chip-remove icon-delete",
             title: `Delete "${setup.name}"`,
             "aria-label": `Delete ${setup.name}`,
             dataset: { action: "delete", index },
@@ -84,20 +177,45 @@ function currentSetup(name) {
   return {
     name,
     roles: [...state.roles],
+    teams: { ...state.teams },
     effects: state.effects.map((e) => ({ ...e })),
     deal: JSON.parse(JSON.stringify(state.deal)),
   };
 }
 
-function loadSetup(setup) {
-  snapshot();
+async function loadSetup(setup) {
   // normalize() clears player roles/effects that the setup doesn't have.
-  state = normalize({
+  const next = normalize({
     ...state,
     roles: setup.roles,
+    teams: setup.teams,
     effects: setup.effects,
     deal: setup.deal,
   });
+  const lostRoles = state.players.filter(
+    (p, i) => p.role && !next.players[i].role
+  ).length;
+  const lostEffects = state.players.reduce(
+    (n, p, i) => n + p.effects.length - next.players[i].effects.length,
+    0
+  );
+  if (lostRoles || lostEffects) {
+    const losses = [
+      lostRoles &&
+        (lostRoles === 1 ? "1 player's role" : `${lostRoles} players' roles`),
+      lostEffects && `${plural(lostEffects, "effect")} on players`,
+    ].filter(Boolean);
+    const ok = await confirmAction({
+      title: `Load "${setup.name}"?`,
+      message: `It doesn't have every role and effect in use. Loading it clears ${losses.join(
+        " and "
+      )}.`,
+      confirm: "Load and clear",
+    });
+    if (!ok) return;
+  }
+  snapshot();
+  state = next;
   commit();
   toast(`Loaded "${setup.name}"`, true);
 }
@@ -107,8 +225,8 @@ $("setupForm").addEventListener("submit", (e) => {
   const setups = loadSetups();
   const name =
     $("setupName").value.trim().slice(0, 60) || `Setup ${setups.length + 1}`;
-  if (sameText(name, DEFAULT_SETUP.name)) {
-    toast(`"${DEFAULT_SETUP.name}" is built in; pick another name`);
+  if (isBuiltInName(name)) {
+    toast(`"${name}" is built in; pick another name`);
     return;
   }
   const existing = setups.findIndex((s) => sameText(s.name, name));
@@ -123,8 +241,7 @@ $("setupList").addEventListener("click", (e) => {
   const button = e.target.closest("button[data-action]");
   if (!button) return;
   const index = Number(button.dataset.index);
-  const all = [DEFAULT_SETUP, ...loadSetups()];
-  const setup = all[index];
+  const setup = allSetups()[index];
 
   if (button.dataset.action === "load") loadSetup(setup);
   else {
@@ -140,16 +257,10 @@ $("exportSetups").addEventListener("click", () => {
     toast("Save a setup first; there's nothing to export yet");
     return;
   }
-  const file = new Blob(
-    [JSON.stringify({ app: "werewolf", version: 1, setups }, null, 2)],
-    { type: "application/json" }
+  saveFile(
+    "werewolf-setups.json",
+    JSON.stringify({ app: "werewolf", version: 1, setups }, null, 2)
   );
-  const link = el("a", {
-    href: URL.createObjectURL(file),
-    download: "werewolf-setups.json",
-  });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
 
 $("importSetups").addEventListener("click", () => $("importFile").click());
@@ -159,18 +270,24 @@ $("importFile").addEventListener("change", async (e) => {
   e.target.value = ""; // allow importing the same file again
   if (!file) return;
   let incoming;
+  let isGame = false;
   try {
     const data = JSON.parse(await file.text());
+    isGame = Array.isArray((data?.game ?? data)?.players);
     // Accept an export file, a plain list, or a single setup.
     const list = Array.isArray(data) ? data : data?.setups ?? [data];
     incoming = list
       .map(normalizeSetup)
-      .filter((s) => s && !sameText(s.name, DEFAULT_SETUP.name));
+      .filter((s) => s && !isBuiltInName(s.name));
   } catch {
     incoming = [];
   }
   if (!incoming.length) {
-    toast("No setups found in that file");
+    toast(
+      isGame
+        ? "That's a whole game, not setups. Load it with Game → Export / Import…"
+        : "No setups found in that file. Choose a werewolf-setups.json exported from Saved setups."
+    );
     return;
   }
   const before = loadSetups();

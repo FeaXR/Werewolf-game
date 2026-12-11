@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1"
     />
     <meta name="color-scheme" content="dark light" />
     <title>Werewolf</title>
@@ -12,7 +12,17 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <meta name="theme-color" content="#11131c" />
+    <!-- Kept in step with the phase by render.js. -->
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#11131c"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#e8eaf1"
+    />
     <meta name="apple-mobile-web-app-title" content="Werewolf" />
     <!-- Plain (non-module) scripts so the page also works when opened from
          disk. They share globals and run in this order, so keep it. -->
@@ -28,15 +38,31 @@
     <script defer src="js/deal.js"></script>
     <script defer src="js/managers.js"></script>
     <script defer src="js/setups.js"></script>
+    <script defer src="js/transfer.js"></script>
+    <script defer src="js/endgame.js"></script>
     <script defer src="js/main.js"></script>
   </head>
   <body>
     <header class="page-header">
       <div>
-        <h1>Werewolf</h1>
+        <div class="title-row">
+          <h1>Werewolf</h1>
+          <button
+            type="button"
+            class="btn icon help-btn"
+            id="helpBtn"
+            aria-label="How to run a game with this board"
+            aria-keyshortcuts="Shift+?"
+            title="How to run a game with this board (?)"
+          >
+            ?
+          </button>
+        </div>
         <p class="subtitle">Moderator board</p>
       </div>
       <div class="summary" id="summary" aria-live="polite"></div>
+      <!-- Only shown when saving fails; saving normally needs no notice. -->
+      <p class="save-status" id="saveStatus" role="alert" hidden></p>
     </header>
 
     <main>
@@ -56,23 +82,25 @@
         </button>
       </div>
 
-      <div class="toolbar">
+      <!-- The actions used every round. On phones this is a bar along the
+           bottom of the screen, within reach of a thumb. -->
+      <nav class="toolbar" aria-label="Game actions">
         <button
           type="button"
           class="btn primary"
           id="nextTurnBtn"
-          title="Advance the turn and clear effects that last one turn"
+          title="Move on to the next phase (N)"
+          aria-keyshortcuts="N"
         >
-          Next turn →
-        </button>
-        <button type="button" class="btn" id="addPlayerBtn">
-          + Add player
+          Next →
         </button>
         <button
           type="button"
-          class="btn"
-          id="dealBtn"
-          title="Randomly hand out roles, then pass the phone around"
+          class="btn primary"
+          id="dealStartBtn"
+          title="Randomly hand out roles, then pass the phone around (D)"
+          aria-keyshortcuts="D"
+          hidden
         >
           Deal roles
         </button>
@@ -81,35 +109,10 @@
           class="btn"
           id="hideRolesBtn"
           aria-pressed="false"
-          title="Blur roles so nearby players can't peek"
+          aria-keyshortcuts="H"
+          title="Cover roles so nearby players can't see them (H)"
         >
           Hide roles
-        </button>
-        <button
-          type="button"
-          class="btn"
-          id="resetBtn"
-          title="Clear roles, deaths and effects but keep player names"
-        >
-          New game
-        </button>
-        <button
-          type="button"
-          class="btn"
-          id="shareBtn"
-          title="Copy a link containing the whole game"
-        >
-          Copy share link
-        </button>
-        <button
-          type="button"
-          class="btn"
-          id="awakeBtn"
-          aria-pressed="false"
-          title="Stop the screen from dimming or locking during the game"
-          hidden
-        >
-          Keep screen on
         </button>
         <button
           type="button"
@@ -117,11 +120,85 @@
           id="timerBtn"
           aria-expanded="false"
           aria-controls="timerPanel"
-          title="Countdown timer for discussion"
+          aria-keyshortcuts="T"
+          title="Countdown timer for discussion (T)"
         >
           Timer
         </button>
-        <span class="save-status" id="saveStatus">Saved</span>
+        <button
+          type="button"
+          class="btn menu-btn"
+          id="gameMenuBtn"
+          popovertarget="gameMenu"
+          aria-haspopup="menu"
+          title="Deal, new game, share and more"
+        >
+          Game <span aria-hidden="true">▾</span>
+        </button>
+      </nav>
+
+      <!-- Actions used once a game or less. -->
+      <div class="game-menu" id="gameMenu" popover role="menu" aria-label="Game">
+        <button
+          type="button"
+          class="menu-item"
+          id="dealBtn"
+          role="menuitem"
+          aria-keyshortcuts="D"
+          title="Randomly hand out roles, then pass the phone around"
+        >
+          Deal roles…
+          <kbd class="menu-key" aria-hidden="true">D</kbd>
+        </button>
+        <button
+          type="button"
+          class="menu-item"
+          id="awakeBtn"
+          role="menuitemcheckbox"
+          aria-pressed="false"
+          title="Stop the screen from dimming or locking during the game"
+          hidden
+        >
+          Keep screen on
+        </button>
+        <hr />
+        <button
+          type="button"
+          class="menu-item"
+          id="shareBtn"
+          role="menuitem"
+          title="Copy a link containing the whole game"
+        >
+          Copy share link
+        </button>
+        <button
+          type="button"
+          class="menu-item"
+          id="transferBtn"
+          role="menuitem"
+          title="Move the whole game to or from another device"
+        >
+          Export / Import…
+        </button>
+        <hr />
+        <button
+          type="button"
+          class="menu-item"
+          id="gameOverBtn"
+          role="menuitem"
+          title="End the game and choose who won"
+        >
+          Game over…
+        </button>
+        <button
+          type="button"
+          class="menu-item danger"
+          id="resetBtn"
+          role="menuitem"
+          title="Clear roles, deaths, effects and notes but keep player names"
+        >
+          New game…
+        </button>
       </div>
 
       <section class="timer-panel" id="timerPanel" aria-label="Timer" hidden>
@@ -130,16 +207,60 @@
           <button type="button" class="btn primary" id="timerStart">Start</button>
           <button type="button" class="btn" id="timerAdd">+30s</button>
           <button type="button" class="btn" id="timerReset">Reset</button>
+          <button
+            type="button"
+            class="btn"
+            id="timerSound"
+            aria-pressed="true"
+            title="Play a sound when time runs out"
+          >
+            Sound on
+          </button>
         </div>
         <div class="timer-presets" id="timerPresets"></div>
+        <form class="timer-custom" id="timerCustom">
+          <input
+            type="text"
+            id="timerMinutes"
+            inputmode="decimal"
+            placeholder="Other"
+            aria-label="Timer length in minutes"
+            autocomplete="off"
+          />
+          <span>min</span>
+          <button type="submit" class="btn small">Set</button>
+        </form>
       </section>
 
       <div class="tally" id="tally"></div>
+      <button
+        type="button"
+        class="cover tally-cover"
+        id="tallyCover"
+        title="Show the role tally for a few seconds"
+      >
+        Role tally hidden
+      </button>
+
+      <div class="win-bar" id="winBar" role="status" hidden>
+        <p id="winBarText"></p>
+        <div class="win-bar-actions">
+          <button type="button" class="btn" id="winBarDismiss">Not yet</button>
+          <button type="button" class="btn primary" id="winBarEnd">End game</button>
+        </div>
+      </div>
+
+      <!-- Says on the board itself (not only in a tooltip, which phones never
+           show) what a dashed effect means. -->
+      <p class="board-hint" id="effectLegend" hidden></p>
 
       <ol class="players" id="playerList"></ol>
       <p class="empty" id="emptyState" hidden>
-        No players yet. Press <strong>+ Add player</strong> to start.
+        No players yet. Add everyone at the table, then deal roles.
       </p>
+      <button type="button" class="btn add-player" id="addPlayerBtn">
+        + Add player
+      </button>
 
       <section class="settings">
         <details class="panel" id="roleManager">
@@ -154,6 +275,11 @@
             />
             <button type="submit" class="btn">Add</button>
           </form>
+          <p class="hint">
+            Each role plays for the wolves, the village, or its own side.
+            Click a role's team to change it. Teams drive the tally and the
+            check for who has won.
+          </p>
           <ul class="chip-list" id="roleList"></ul>
         </details>
 
@@ -174,15 +300,15 @@
               class="duration-select"
               aria-label="How long the effect lasts"
             >
-              <option value="turn">1 turn</option>
+              <option value="turn">1 round</option>
               <option value="game">Whole game</option>
             </select>
             <button type="submit" class="btn">Add</button>
           </form>
           <p class="hint">
-            Effects with a dashed outline last one turn and are cleared by
-            <strong>Next turn</strong>. Click an effect's duration to change
-            it.
+            Effects with a dashed outline last one round, a night and the
+            day after, and are cleared when the next night starts. Click an
+            effect's duration to change it.
           </p>
           <ul class="chip-list" id="statusList"></ul>
         </details>
@@ -243,26 +369,174 @@
         <select id="dealFill"></select>
       </label>
       <p class="deal-summary" id="dealSummary" aria-live="polite"></p>
+      <p class="deal-warning" id="dealWarning" hidden></p>
       <label class="check">
         <input type="checkbox" id="dealReveal" checked />
         Then pass the phone so each player sees their role
       </label>
       <div class="dialog-actions">
-        <button type="button" class="btn link" id="revealCurrentBtn">
-          Just show current roles
-        </button>
         <button type="button" class="btn" id="dealCancel">Cancel</button>
         <button type="button" class="btn primary" id="dealConfirm">Deal</button>
+      </div>
+      <div class="deal-again" id="dealAgain" hidden>
+        <p class="deal-again-title">Roles already dealt? Pass the phone without re-dealing:</p>
+        <div class="deal-again-actions">
+          <button type="button" class="btn" id="revealResumeBtn" hidden></button>
+          <button type="button" class="btn" id="revealCurrentBtn">
+            Show everyone again
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="winnerDialog" aria-labelledby="winnerTitle">
+      <h2 id="winnerTitle">Who won?</h2>
+      <p class="hint">Ends the game and shows everyone's role.</p>
+      <div class="winner-options" id="winnerOptions"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="winnerCancel">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog end" id="endDialog" aria-labelledby="endTitle">
+      <p class="end-when" id="endWhen"></p>
+      <h2 id="endTitle"></h2>
+      <ol class="end-list" id="endList"></ol>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="endBack">Back to the board</button>
+        <button type="button" class="btn primary" id="endNewGame">
+          New game with these players
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog help" id="helpDialog" aria-labelledby="helpTitle">
+      <h2 id="helpTitle">How to run a game</h2>
+      <ol class="help-steps">
+        <li>
+          Add everyone at the table with <strong>+ Add player</strong>, in
+          seating order. Drag a player's number to move them.
+        </li>
+        <li>
+          Check the roles and effects in the panels at the bottom, or load a
+          saved setup. Each role's team (wolves, village or own side) is set
+          there too.
+        </li>
+        <li>
+          Press <strong>Deal roles</strong> and pass the phone round: each
+          player looks at their own role, hides it and passes it on. Or pick
+          each player's role yourself.
+        </li>
+        <li>
+          Turn on <strong>Hide roles</strong> when others can see the screen.
+          Tap <em>Role hidden</em> on a player to see their role for a few
+          seconds.
+        </li>
+        <li>
+          Through each night and day, tap <strong>Alive</strong> on a player
+          who dies and tap effects as they happen. The main button moves the
+          game on: Night 1, Day 1, Night 2…
+        </li>
+        <li>
+          When the board suggests the game is over, press
+          <strong>End game</strong> to show everyone's role. You can also end
+          it any time with <strong>Game → Game over…</strong>
+        </li>
+      </ol>
+      <h3>Good to know</h3>
+      <ul class="help-tips">
+        <li>
+          Most changes can be undone: press <strong>Undo</strong> in the
+          message that appears, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd>
+          on a keyboard.
+        </li>
+        <li>
+          On a keyboard: <kbd>N</kbd> next phase, <kbd>H</kbd> hide or show
+          roles, <kbd>T</kbd> timer, <kbd>D</kbd> deal roles, <kbd>?</kbd>
+          this help.
+        </li>
+        <li>
+          Dashed effects last one round and clear when the next night
+          starts; the rest last the whole game. Mark an effect
+          <em>secret</em> under Status effects to cover it along with roles.
+        </li>
+        <li>
+          The game is saved on this device only. To carry on elsewhere, use
+          <strong>Game → Export / Import…</strong> or
+          <strong>Copy share link</strong>.
+        </li>
+      </ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn primary" id="helpClose">Got it</button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+      <h2 id="confirmTitle"></h2>
+      <p class="confirm-message" id="confirmMessage"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="confirmCancel">Cancel</button>
+        <button type="button" class="btn danger" id="confirmOk"></button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="transferDialog" aria-labelledby="transferTitle">
+      <h2 id="transferTitle">Export / Import game</h2>
+      <p class="hint">
+        Move the whole game to another device or into the installed app.
+        Importing replaces the current game. Saved setups aren't included.
+      </p>
+      <div class="transfer-files">
+        <button type="button" class="btn" id="exportGame">Export to file</button>
+        <button type="button" class="btn" id="importGame">Import file…</button>
+        <input
+          type="file"
+          id="importGameFile"
+          accept=".json,application/json"
+          hidden
+        />
+      </div>
+      <label class="transfer-label" for="transferPaste">
+        Or paste a share link
+      </label>
+      <textarea
+        id="transferPaste"
+        class="transfer-paste"
+        rows="3"
+        autocomplete="off"
+        spellcheck="false"
+      ></textarea>
+      <p class="deal-summary error" id="transferError" role="alert" hidden>
+        That isn't a Werewolf game.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="transferClose">Close</button>
+        <button type="button" class="btn primary" id="importPasted">
+          Import pasted
+        </button>
       </div>
     </dialog>
 
     <dialog class="dialog reveal" id="revealDialog" aria-labelledby="revealName">
-      <p class="reveal-step" id="revealStep"></p>
+      <div class="reveal-top">
+        <p class="reveal-step" id="revealStep"></p>
+        <button
+          type="button"
+          class="btn icon reveal-stop"
+          id="revealStop"
+          aria-label="Stop passing the phone"
+          title="Stop passing the phone"
+        >
+          ×
+        </button>
+      </div>
       <h2 id="revealName"></h2>
-      <p class="reveal-role" id="revealRole" hidden></p>
-      <p class="hint" id="revealHint"></p>
+      <!-- The role box always takes up its space, so the button below never
+           moves between screens. -->
+      <p class="reveal-role" id="revealRole" aria-live="polite"></p>
+      <p class="hint reveal-hint" id="revealHint"></p>
       <button type="button" class="btn primary big" id="revealNext"></button>
-      <button type="button" class="btn link" id="revealStop">Stop</button>
+      <button type="button" class="btn link reveal-skip" id="revealSkip"></button>
     </dialog>
 
     <div class="toast" id="toast" role="status" hidden>
