@@ -1249,6 +1249,16 @@ body[data-phase="day"] h1::before {
   font-size: 0.9rem;
 }
 
+.check[hidden],
+.deal-keep-hint[hidden] {
+  display: none;
+}
+
+.deal-keep-hint {
+  margin: 4px 0 0 26px;
+  font-size: 0.8rem;
+}
+
 .deal-list {
   margin: 12px 0;
   padding: 0;

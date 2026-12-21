@@ -48,8 +48,12 @@ one HTML file, one stylesheet, and a few plain JavaScript files.
   their role get a *Saw role* mark until the next phase starts. If the round was
   stopped, **Deal roles** offers *Continue from …*; *Show everyone again*
   starts over without re-dealing. If players already have roles, the dialog
-  warns that dealing replaces them and the button reads **Re-deal**. The
-  counts you chose are remembered.
+  warns that dealing replaces them and the button reads **Re-deal**. Tick
+  **Keep players who already have a role** to leave those players as they
+  are (for example roles you picked yourself) and deal only to the rest. The
+  roles they hold count toward the totals you chose, and only the players
+  who were dealt a role get the phone. It is ticked for you when some, but
+  not all, players have a role. The counts you chose are remembered.
 - **Player notes**: tap ✎ on a player to jot down claims, votes, or
   suspicions. A dot on ✎ shows which players have notes. Notes are covered by
   *Hide roles* and cleared by *New game*.
