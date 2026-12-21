@@ -368,6 +368,14 @@
         Everyone else
         <select id="dealFill"></select>
       </label>
+      <label class="check" id="dealKeepRow" hidden>
+        <input type="checkbox" id="dealKeep" />
+        Keep players who already have a role
+      </label>
+      <p class="hint deal-keep-hint" id="dealKeepHint" hidden>
+        Their roles count toward the totals above. Only the other players are
+        dealt to.
+      </p>
       <p class="deal-summary" id="dealSummary" aria-live="polite"></p>
       <p class="deal-warning" id="dealWarning" hidden></p>
       <label class="check">
@@ -425,7 +433,8 @@
         <li>
           Press <strong>Deal roles</strong> and pass the phone round: each
           player looks at their own role, hides it and passes it on. Or pick
-          each player's role yourself.
+          some players' roles yourself and tick <em>Keep players who already
+          have a role</em> to deal only to the rest.
         </li>
         <li>
           Turn on <strong>Hide roles</strong> when others can see the screen.
